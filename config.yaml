@@ -1,0 +1,10 @@
+environment:
+  platform: auto        # auto | wsl | linux | windows | mac
+  python: "3.12"
+  extras: [vision, ml, notebook]
+  torch: auto           # auto | cpu | cu126 | cu128 | cu129 | skip
+
+jupyter:
+  install_kernel: true
+  kernel_name: theker-ai
+  display_name: "THEKER AI Workbench"
