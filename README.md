@@ -48,23 +48,95 @@ Esto hace en orden:
 3. Instala PyTorch con el backend correcto
 4. Registra el kernel Jupyter
 
-### 4. Apuntar al repo propio y limpiar
+### 4. Limpiar y dejar el entorno listo para trabajar
 
-```bash
-# Desconectar del repo plantilla y apuntar al tuyo
-git remote set-url origin https://github.com/TU_USUARIO/mi-proyecto.git
+Una vez instalado todo correctamente, limpia los archivos de la plantilla que ya no necesitas.
 
-# Borrar lo que no necesitas
-rm README.md          # este archivo
-rm -rf .git           # historial de la plantilla (opcional, limpia el origen)
+**En PowerShell:**
+```powershell
+# Borrar archivos de la plantilla
+Remove-Item README.md
+Remove-Item notebooks\.gitkeep
+Remove-Item -Recurse -Force .git
 
-# Si borraste .git, reinicializar
+# Reinicializar git limpio y apuntar a tu repo
 git init
 git add .
 git commit -m "initial commit"
 git remote add origin https://github.com/TU_USUARIO/mi-proyecto.git
 git branch -M main
 git push -u origin main
+```
+
+**En Linux/Mac/WSL:**
+```bash
+rm README.md
+rm notebooks/.gitkeep
+rm -rf .git
+
+git init
+git add .
+git commit -m "initial commit"
+git remote add origin https://github.com/TU_USUARIO/mi-proyecto.git
+git branch -M main
+git push -u origin main
+```
+
+### 5. Personalizar para tu proyecto
+
+**Renombrar el paquete Python** (cambia `mi_proyecto` por lo que quieras):
+
+En PowerShell:
+```powershell
+# Renombrar la carpeta del módulo
+Rename-Item src\ai_workbench_template src\mi_proyecto
+
+# Vaciar los archivos del módulo plantilla
+Clear-Content src\mi_proyecto\__init__.py
+Clear-Content src\mi_proyecto\system.py
+Remove-Item src\mi_proyecto\system.py
+```
+
+En Linux/Mac/WSL:
+```bash
+mv src/ai_workbench_template src/mi_proyecto
+echo "" > src/mi_proyecto/__init__.py
+rm src/mi_proyecto/system.py
+```
+
+**Actualizar `pyproject.toml`** — cambia el nombre del paquete:
+```toml
+[project]
+name = "mi-proyecto"
+```
+
+Y la sección de hatchling para que encuentre el nuevo módulo:
+```toml
+[tool.hatch.build.targets.wheel]
+packages = ["src/mi_proyecto"]
+```
+
+**Actualizar `config.yaml`** — cambia el nombre del kernel Jupyter:
+```yaml
+jupyter:
+  install_kernel: true
+  kernel_name: mi-proyecto
+  display_name: "Mi Proyecto AI"
+```
+
+Tras limpiar todo, el directorio queda así:
+```
+mi-proyecto/
+├── config.yaml
+├── pyproject.toml
+├── uv.lock
+├── .venv/
+├── notebooks/
+├── scripts/
+│   └── bootstrap.py
+└── src/
+    └── mi_proyecto/
+        └── __init__.py
 ```
 
 ---
@@ -124,6 +196,7 @@ uv run python -m jupyter kernelspec list
 # Abrir JupyterLab
 uv run jupyter lab
 
-# Reinstalar solo torch (si cambias de CPU a GPU)
-uv pip install torch torchvision torchaudio --torch-backend cu129
+# Reinstalar torch (si cambias de CPU a GPU o cambias de backend)
+# Edita config.yaml con el nuevo backend y vuelve a ejecutar:
+uv run scripts/bootstrap.py --config config.yaml
 ```

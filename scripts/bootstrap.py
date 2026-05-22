@@ -3,6 +3,7 @@
 # dependencies = [
 #   "pyyaml>=6.0",
 #   "rich>=13.9",
+#   "tomlkit>=0.13",
 # ]
 # ///
 from __future__ import annotations
@@ -16,6 +17,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import tomlkit
 import yaml
 from rich.console import Console
 from rich.panel import Panel
@@ -29,6 +31,12 @@ ALLOWED_PLATFORMS = {"auto", "wsl", "linux", "windows", "mac"}
 ALLOWED_EXTRAS = {"vision", "ml", "notebook"}
 ALLOWED_TORCH = {"auto", "cpu", "cu126", "cu128", "cu129", "skip"}
 TORCH_PACKAGES = ("torch", "torchvision", "torchaudio")
+TORCH_INDEX = {
+    "cpu":   "https://download.pytorch.org/whl/cpu",
+    "cu126": "https://download.pytorch.org/whl/cu126",
+    "cu128": "https://download.pytorch.org/whl/cu128",
+    "cu129": "https://download.pytorch.org/whl/cu129",
+}
 
 
 @dataclass(frozen=True)
@@ -64,8 +72,9 @@ def main() -> int:
     )
 
     print_summary(config, selected_platform, detected_platform)
+    prepare_torch_pyproject(config.environment.torch)
     run_uv_sync(config.environment)
-    install_torch_if_requested(config.environment.torch)
+    install_torch_if_requested(config.environment.torch, config.environment)
     install_kernel_if_requested(config.jupyter)
     print_done(config)
     return 0
@@ -151,10 +160,11 @@ def detect_torch_backend() -> str:
 
     driver = result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
     major = _parse_driver_major(driver)
+    is_windows = platform.system().lower() == "windows"
     if major is None:
         return "cu126"
     if major >= 560:
-        return "cu129"
+        return "cu128" if is_windows else "cu129"
     if major >= 550:
         return "cu128"
     return "cu126"
@@ -189,12 +199,20 @@ def run_uv_sync(environment: EnvironmentConfig) -> None:
     command = ["uv", "sync", "--python", environment.python]
     for extra in environment.extras:
         command.extend(["--extra", extra])
-
     console.print(Panel.fit("Syncing project environment with uv", style="cyan"))
     run(command)
 
 
-def install_torch_if_requested(torch_backend: str) -> None:
+def prepare_torch_pyproject(torch_backend: str) -> None:
+    backend = torch_backend
+    if backend == "skip":
+        return
+    if backend == "auto":
+        backend = detect_torch_backend()
+    _write_torch_to_pyproject(backend)
+
+
+def install_torch_if_requested(torch_backend: str, environment: EnvironmentConfig) -> None:
     backend = torch_backend
 
     if backend == "skip":
@@ -206,7 +224,62 @@ def install_torch_if_requested(torch_backend: str) -> None:
         console.print(f"[dim]GPU detection → backend: [bold]{backend}[/bold][/dim]")
 
     console.print(Panel.fit(f"Installing PyTorch backend: {backend}", style="cyan"))
-    run(["uv", "pip", "install", *TORCH_PACKAGES, "--torch-backend", backend])
+    _write_torch_to_pyproject(backend)
+
+    sync_cmd = ["uv", "sync", "--python", environment.python]
+    for extra in environment.extras:
+        sync_cmd.extend(["--extra", extra])
+    for pkg in TORCH_PACKAGES:
+        sync_cmd.extend(["--reinstall-package", pkg])
+    run(sync_cmd)
+
+
+def _write_torch_to_pyproject(backend: str) -> None:
+    index_name = f"pytorch-{backend}"
+    index_url = TORCH_INDEX[backend]
+    pyproject_path = PROJECT_ROOT / "pyproject.toml"
+
+    with pyproject_path.open("r", encoding="utf-8") as f:
+        doc = tomlkit.load(f)
+
+    # Add torch packages to dependencies without version pins
+    deps: list = doc["project"]["dependencies"]  # type: ignore[assignment]
+    existing_names = {str(d).split("[")[0].split(">=")[0].split("==")[0].strip() for d in deps}
+    for pkg in TORCH_PACKAGES:
+        if pkg not in existing_names:
+            deps.append(pkg)
+
+    # Ensure [tool.uv] exists
+    tool = doc.setdefault("tool", tomlkit.table())
+    uv = tool.setdefault("uv", tomlkit.table())
+
+    # Set sources: map each torch package to the named index
+    sources = uv.setdefault("sources", tomlkit.table())
+    for pkg in TORCH_PACKAGES:
+        src = tomlkit.inline_table()
+        src.append("index", index_name)
+        sources[pkg] = src
+
+    # Replace any existing pytorch index entry, add new one with explicit=true
+    existing_indexes = [
+        idx for idx in uv.get("index", [])
+        if not str(idx.get("name", "")).startswith("pytorch-")
+    ]
+    new_index = tomlkit.table()
+    new_index.add("name", index_name)
+    new_index.add("url", index_url)
+    new_index.add("explicit", True)
+    existing_indexes.append(new_index)
+
+    indexes = tomlkit.aot()
+    for idx in existing_indexes:
+        indexes.append(idx)
+    uv["index"] = indexes
+
+    with pyproject_path.open("w", encoding="utf-8") as f:
+        tomlkit.dump(doc, f)
+
+    console.print(f"[dim]pyproject.toml updated → index: {index_name}[/dim]")
 
 
 def install_kernel_if_requested(jupyter: JupyterConfig) -> None:
@@ -238,6 +311,7 @@ def print_done(config: BootstrapConfig) -> None:
             "\n".join(
                 [
                     f'uv run python -c "{import_line}; print(\'ok\')"',
+                    'uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available())"',
                     "uv run python -m jupyter kernelspec list",
                 ]
             ),
