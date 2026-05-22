@@ -1,175 +1,129 @@
 # AI Workbench Template
 
-Plantilla clonable para crear rápido un entorno Python de I+D con `uv`, `.venv`,
-extras por perfil, kernel Jupyter y selección controlada de PyTorch.
+Plantilla clonable para proyectos de IA y robótica con Python 3.12, `uv` y PyTorch.
+Detecta GPU automáticamente. Un solo comando tras clonar.
 
-## Objetivo
+---
 
-Este repo está pensado para exploración y desarrollo aplicado: visión artificial,
-machine learning, notebooks, prototipos reproducibles y código Python reusable bajo
-`src/`.
+## Requisitos previos
 
-La decisión importante es que `uv` es la fuente de verdad para el entorno. El
-`config.yaml` no reemplaza al `pyproject.toml`; solo decide qué perfil instalar.
+- [`uv`](https://docs.astral.sh/uv/) instalado en PATH
+- Python 3.12 (uv lo gestiona solo)
+- GPU NVIDIA opcional — se detecta automáticamente
 
-## Requisitos
-
-- `uv` instalado y disponible en `PATH`.
-- Python 3.12 gestionado por `uv` o instalado localmente.
-- En GPU NVIDIA, driver compatible con el backend PyTorch elegido.
-
-Instalación de `uv`:
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-En Windows PowerShell:
-
+**Instalar uv en Windows:**
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-## Arranque rápido
+**Instalar uv en Linux/Mac/WSL:**
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+---
+
+## Usar esta plantilla para un proyecto nuevo
+
+### 1. Crear repo propio en GitHub
+
+Ve a [github.com/new](https://github.com/new), crea un repo **vacío** (sin README, sin .gitignore, sin licencia) y copia la URL.
+
+### 2. Clonar esta plantilla
 
 ```bash
-git clone <repo>
-cd ai-workbench-template
+git clone https://github.com/TU_USUARIO/ai-workbench-template.git mi-proyecto
+cd mi-proyecto
+```
+
+### 3. Instalar entorno
+
+```bash
 uv run scripts/bootstrap.py --config config.yaml
 ```
 
-El bootstrap hace cuatro cosas:
+Esto hace en orden:
+1. `uv sync` — instala todas las deps Python en `.venv`
+2. Detecta GPU con `nvidia-smi` → elige backend CUDA o CPU automáticamente
+3. Instala PyTorch con el backend correcto
+4. Registra el kernel Jupyter
 
-1. Lee `config.yaml`.
-2. Ejecuta `uv sync` con los extras seleccionados.
-3. Instala PyTorch si se configura un backend distinto de `skip`.
-4. Registra un kernel Jupyter si está activado.
+### 4. Apuntar al repo propio y limpiar
+
+```bash
+# Desconectar del repo plantilla y apuntar al tuyo
+git remote set-url origin https://github.com/TU_USUARIO/mi-proyecto.git
+
+# Borrar lo que no necesitas
+rm README.md          # este archivo
+rm -rf .git           # historial de la plantilla (opcional, limpia el origen)
+
+# Si borraste .git, reinicializar
+git init
+git add .
+git commit -m "initial commit"
+git remote add origin https://github.com/TU_USUARIO/mi-proyecto.git
+git branch -M main
+git push -u origin main
+```
+
+---
 
 ## Configuración
 
-Ejemplo de `config.yaml`:
+Edita `config.yaml` antes de ejecutar el bootstrap:
 
 ```yaml
 environment:
-  platform: auto
+  platform: auto          # auto | wsl | linux | windows | mac
   python: "3.12"
   extras: [vision, ml, notebook]
-  torch: prompt-auto
+  torch: auto             # auto | cpu | cu126 | cu128 | cu129 | skip
 
 jupyter:
   install_kernel: true
-  kernel_name: theker-ai
-  display_name: "THEKER AI Workbench"
+  kernel_name: mi-proyecto
+  display_name: "Mi Proyecto AI"
 ```
 
-Campos relevantes:
+| Campo | Opciones |
+|-------|----------|
+| `torch: auto` | Detecta GPU, elige CUDA o CPU solo |
+| `torch: cpu` | Fuerza CPU aunque haya GPU |
+| `torch: skip` | No instala PyTorch |
+| `extras` | `vision`, `ml`, `notebook` en cualquier combinación |
 
-- `platform`: `auto`, `wsl`, `linux`, `windows` o `mac`.
-- `extras`: combinación de `vision`, `ml` y `notebook`.
-- `torch`: `prompt-auto`, `cpu`, `cu126`, `cu128`, `cu130` o `skip`.
+---
 
-Para un entorno sin PyTorch:
+## Dependencias incluidas
 
-```yaml
-environment:
-  torch: skip
-```
+**Base:** `numpy`, `pydantic`, `pyyaml`, `rich`, `tqdm`, `python-dotenv`
 
-Para forzar CPU:
+**`vision`:** `opencv-python`, `pillow`, `matplotlib`
 
-```yaml
-environment:
-  torch: cpu
-```
+**`ml`:** `pandas`, `scikit-learn`, `scipy`, `seaborn`, `transformers`, `datasets`, `huggingface-hub`, `accelerate`, `safetensors`
 
-## Dependencias
+**`notebook`:** `jupyterlab`, `ipykernel`, `ipywidgets`
 
-Base:
+> PyTorch no está en `pyproject.toml` intencionalmente — sus wheels CUDA/CPU vienen de índices distintos y el bootstrap lo instala con el backend correcto.
 
-- `numpy`
-- `pydantic`
-- `pyyaml`
-- `rich`
-- `tqdm`
-- `python-dotenv`
-
-Extra `vision`:
-
-- `opencv-python`
-- `pillow`
-- `matplotlib`
-
-Extra `ml`:
-
-- `pandas`
-- `scikit-learn`
-- `scipy`
-- `seaborn`
-- `huggingface-hub`
-- `datasets`
-- `transformers`
-- `accelerate`
-- `safetensors`
-
-Extra `notebook`:
-
-- `jupyterlab`
-- `ipykernel`
-- `ipywidgets`
-
-Grupo `dev`:
-
-- `pytest`
-- `ruff`
+---
 
 ## Comandos útiles
 
-Sin bootstrap:
-
 ```bash
-uv sync --extra vision --extra ml --extra notebook
-```
+# Verificar instalación
+uv run python -c "import numpy, pandas, cv2, sklearn; print('ok')"
 
-Instalar kernel manualmente:
+# Verificar PyTorch y CUDA
+uv run python -c "import torch; print(torch.__version__, '| CUDA:', torch.cuda.is_available())"
 
-```bash
-uv run python -m ipykernel install --user --name theker-ai --display-name "THEKER AI Workbench"
-```
-
-Comprobar imports principales:
-
-```bash
-uv run python -c "import sys; print(sys.version); import numpy, pandas, cv2, sklearn; print('ok')"
-```
-
-Listar kernels:
-
-```bash
+# Listar kernels Jupyter
 uv run python -m jupyter kernelspec list
-```
 
-Tests y lint:
+# Abrir JupyterLab
+uv run jupyter lab
 
-```bash
-uv run pytest
-uv run ruff check .
-```
-
-Comprobar PyTorch:
-
-```bash
-uv run python -c "import torch; print(torch.__version__); print(torch.cuda.is_available())"
-```
-
-## Notas técnicas
-
-PyTorch no está declarado como dependencia normal en `pyproject.toml`. Es
-intencionado: el backend CPU/CUDA/MPS cambia el índice de wheels y conviene
-instalarlo de forma explícita con `uv pip install --torch-backend`.
-
-`prompt-auto` intenta sugerir un backend usando `nvidia-smi`. Esa detección no
-sustituye a una validación real. Después de instalar PyTorch, comprueba siempre:
-
-```bash
-uv run python -c "import torch; print(torch.__version__); print(torch.cuda.is_available())"
+# Reinstalar solo torch (si cambias de CPU a GPU)
+uv pip install torch torchvision torchaudio --torch-backend cu129
 ```
